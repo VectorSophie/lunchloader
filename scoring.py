@@ -66,19 +66,20 @@ def get_recommended_lunch_calories(grade_level):
     Based on ~1/3 of daily requirement.
     """
     if grade_level == "Elementary":
-        return 600  # ~1800-2000 daily
+        return 600.0
     elif grade_level == "Middle":
-        return 800  # ~2400-2500 daily
+        return 800.0
     else:  # High
-        return 900  # ~2700 daily (active teens)
+        return 900.0
 
 
-def calculate_nss(meal_info_list):
+def calculate_nss(meal_info_list, grade_level="High"):
     """
     Calculates Nutritional Support Score (NSS).
-    Formula: calories * 0.4 + carbs * 0.3 + protein * 0.2
+    Now normalized: (Actual Calories / Target Calories) * 100
+    This represents the % of recommended energy provided.
     """
-    total_nss = 0
+    total_cal = 0
     if not meal_info_list:
         return 0
 
@@ -87,33 +88,39 @@ def calculate_nss(meal_info_list):
             ntr_info = meal.get("NTR_INFO", "")
             cal_info = meal.get("CAL_INFO", "")
             nutrients = parse_nutrition(ntr_info, cal_info)
+            total_cal += nutrients.get("calories", 0)
 
-            score = (
-                nutrients.get("calories", 0) * 0.4
-                + nutrients.get("carbs", 0) * 0.3
-                + nutrients.get("protein", 0) * 0.2
-            )
+    target = get_recommended_lunch_calories(grade_level)
 
-            total_nss += score
+    # Calculate Percentage of Target
+    if target == 0:
+        return 0
+    nss = total_cal / target
 
-    return total_nss
+    return nss
 
 
 def calculate_cls(schedule_events, manual_tests=None, grade_level="High"):
     """
     Calculates Cognitive Load Score (CLS).
-    grade_level: Elementary, Middle, High
+    Base Load = 1.0
+    Each hour of testing adds 0.1 (10%) to the load factor.
     """
-    grade_mult = 1.0
+    base_load = 1.0
+
+    # Grade Multiplier for Stress/Intensity
+    # High school tests are more stressful than Elementary
+    stress_mult = 1.0
     if grade_level == "Elementary":
-        grade_mult = 0.8
+        stress_mult = 0.5
+    elif grade_level == "Middle":
+        stress_mult = 0.8
     elif grade_level == "High":
-        grade_mult = 1.2
+        stress_mult = 1.0
 
-    cls = 0.0
-    has_test = False
+    total_test_minutes = 0
 
-    # Keywords for tests
+    # 1. NEIS Events
     test_keywords = [
         "중간고사",
         "기말고사",
@@ -123,42 +130,46 @@ def calculate_cls(schedule_events, manual_tests=None, grade_level="High"):
         "학력평가",
         "모의고사",
     ]
-
     for event in schedule_events:
         event_name = event.get("EVENT_NM", "")
         if any(keyword in event_name for keyword in test_keywords):
-            has_test = True
-            cls += 240 * 1.0 * grade_mult
+            # Default NEIS exam duration assumption: 4 hours (240 mins)
+            total_test_minutes += 240
 
-    # Manual Tests
+    # 2. Manual Tests
     if manual_tests:
         for test in manual_tests:
-            has_test = True
             duration = test.get("duration", 60)
-            subject = test.get("subject", "Other")
+            total_test_minutes += duration
 
-            weight = 1.0
-            if any(s in subject.lower() for s in ["math", "science", "수학", "과학"]):
-                weight = 1.2
-            elif any(
-                s in subject.lower()
-                for s in ["history", "social", "memorization", "역사", "사회", "암기"]
-            ):
-                weight = 1.1
+    # Calculation:
+    # Add 10% load per hour of testing, scaled by grade stress
+    # e.g. 4 hours high school exam = 4 * 0.1 * 1.0 = +0.4 -> CLS 1.4
+    hours = total_test_minutes / 60.0
+    added_load = hours * 0.1 * stress_mult
 
-            cls += duration * weight * grade_mult
-
-    if cls == 0:
-        cls = 1.0
-
-    return cls
+    return base_load + added_load
 
 
 def calculate_score(nss, cls):
     """
     Calculates Sufficiency Score (0-100).
-    Based on Ratio = NSS / CLS.
-    Score = min(100, Ratio * 100)
+    Formula: (NSS_Ratio / CLS_Factor) * 100
+
+    Example 1 (Normal Day):
+      Cal 900 / Target 900 = NSS 1.0
+      Load 1.0
+      Score = 100
+
+    Example 2 (Test Day):
+      Cal 900 / Target 900 = NSS 1.0
+      Load 1.4 (4hr exam)
+      Score = 1.0 / 1.4 * 100 = 71 (Insufficient)
+
+    Example 3 (Heavy Meal on Test Day):
+      Cal 1100 / Target 900 = NSS 1.22
+      Load 1.4
+      Score = 1.22 / 1.4 * 100 = 87 (Borderline)
     """
     if cls == 0:
         return 0
@@ -166,7 +177,7 @@ def calculate_score(nss, cls):
     ratio = nss / cls
     score = ratio * 100
 
-    # Cap at 100 for readability (100 means 100% sufficiency or more)
+    # Cap at 100
     return min(100, int(score))
 
 

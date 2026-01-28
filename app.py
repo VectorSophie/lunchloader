@@ -170,7 +170,7 @@ if st.session_state.selected_school:
             ntr = scoring.parse_nutrition(meal.get("NTR_INFO"), meal.get("CAL_INFO"))
 
         meal_list = [meal] if meal else []
-        nss = scoring.calculate_nss(meal_list)
+        nss = scoring.calculate_nss(meal_list, grade_level=grade_level)
         cls = scoring.calculate_cls(day_events, day_manual, grade_level=grade_level)
         score = scoring.calculate_score(nss, cls)
         status_text, status_color = scoring.get_sufficiency_status(score)
@@ -310,8 +310,8 @@ if st.session_state.selected_school:
             st.markdown(
                 f"### 점수: **{score_val}** / 100 ({event_props.get('status', '-')})"
             )
-            st.write(f"**인지 부하 (Load):** {event_props.get('cls', 0)}")
-            st.write(f"**영양 점수 (Nutr):** {event_props.get('nss', 0):.1f}")
+            st.write(f"**인지 부하 (Load):** {event_props.get('cls', 0):.2f}x")
+            st.write(f"**영양 충족률 (NSS):** {event_props.get('nss', 0) * 100:.0f}%")
 
             # Events
             if event_props["events"]:
