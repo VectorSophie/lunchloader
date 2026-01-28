@@ -45,6 +45,7 @@ $$
 해당 일자에 학생에게 요구되는 정신적/신체적 에너지 요구량입니다.
 
 **공식**:
+
 $$
 CLS = \sum (Duration \times SubjectWeight \times GradeMultiplier)
 $$
@@ -67,6 +68,7 @@ $$
 $$
 Ratio = \frac{NSS}{CLS}
 $$
+
 $$
 Score = \min(100, Ratio \times 100)
 $$
